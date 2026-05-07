@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inventario Hotel · Abril 2026</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#f1f5f9;color:#1e293b;display:flex;height:100vh;overflow:hidden}
+
+/* ── UPLOAD ─────────────────────────────────────────────────────────────── */
+#upload-screen{display:flex;align-items:center;justify-content:center;width:100%;background:linear-gradient(135deg,#0f172a,#1e3a5f)}
+.upload-box{background:#1e293b;border:2px dashed #3b82f6;border-radius:20px;padding:60px 80px;text-align:center;color:#f1f5f9;max-width:560px;transition:all .2s;cursor:pointer}
+.upload-box.dragover,.upload-box:hover{border-color:#60a5fa;background:#1e3b6e}
+.upload-box h1{font-size:28px;margin-bottom:8px}
+.upload-box .sub{color:#94a3b8;margin-bottom:32px;font-size:15px}
+.upload-btn{background:#2563eb;color:#fff;border:none;padding:14px 32px;border-radius:10px;font-size:16px;font-weight:600;cursor:pointer;transition:background .15s}
+.upload-btn:hover{background:#1d4ed8}
+#file-input{display:none}
+#upload-status{margin-top:16px;color:#60a5fa;font-size:14px;min-height:20px}
+.spinner{display:inline-block;width:18px;height:18px;border:3px solid #3b82f6;border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:8px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── LAYOUT ─────────────────────────────────────────────────────────────── */
+#app{display:none;width:100%;height:100%;overflow:hidden;flex-direction:row}
+#sidebar{width:240px;min-width:240px;background:#1e293b;color:#f1f5f9;display:flex;flex-direction:column;overflow-y:auto}
+#content{flex:1;overflow-y:auto;padding:28px}
+.page{display:none}
+.page.active{display:block}
+
+/* ── SIDEBAR ─────────────────────────────────────────────────────────────── */
+.sb-header{padding:20px 16px 12px}
+.sb-title{font-size:18px;font-weight:700;line-height:1.2}
+.sb-sub{font-size:12px;color:#64748b;margin-top:2px}
+.sb-stats{padding:12px 16px;background:#0f172a;margin:0 8px 12px;border-radius:8px;font-size:12px;color:#94a3b8;line-height:1.8}
+.sb-stats strong{color:#f1f5f9}
+.sb-section{padding:8px 16px 4px;font-size:10px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.8px}
+.nav-btn{display:flex;align-items:center;gap:10px;padding:10px 16px;margin:1px 8px;border-radius:8px;border:none;background:none;color:#94a3b8;cursor:pointer;font-size:14px;width:calc(100% - 16px);text-align:left;transition:all .15s}
+.nav-btn:hover{background:#334155;color:#f1f5f9}
+.nav-btn.active{background:#2563eb;color:#fff;font-weight:600}
+.sb-footer{margin-top:auto;padding:16px;font-size:11px;color:#475569;text-align:center}
+
+/* ── SHARED COMPONENTS ────────────────────────────────────────────────────── */
+h1{font-size:22px;font-weight:700;margin-bottom:20px;display:flex;align-items:center;gap:8px}
+h3{font-size:14px;font-weight:600;margin-bottom:12px;color:#374151}
+.card{background:#fff;border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:16px}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+.three-col{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:16px}
+.full{grid-column:1/-1}
+
+.kpi-row{display:grid;gap:12px;margin-bottom:20px}
+.kpi-row.k5{grid-template-columns:repeat(5,1fr)}
+.kpi-row.k4{grid-template-columns:repeat(4,1fr)}
+.kpi-row.k3{grid-template-columns:repeat(3,1fr)}
+.kpi-row.k2{grid-template-columns:repeat(2,1fr)}
+.kpi{background:#fff;border-radius:10px;padding:16px;box-shadow:0 1px 3px rgba(0,0,0,.08);border-left:4px solid var(--c,#3b82f6)}
+.kpi-label{font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px}
+.kpi-value{font-size:20px;font-weight:700;color:#0f172a}
+
+.divider{border:none;border-top:1px solid #e2e8f0;margin:20px 0}
+
+/* ── TABLES ──────────────────────────────────────────────────────────────── */
+.tbl-wrap{overflow-x:auto;border-radius:8px;border:1px solid #e2e8f0}
+table{width:100%;border-collapse:collapse;font-size:13px}
+thead th{background:#f8fafc;padding:9px 12px;text-align:left;font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;border-bottom:2px solid #e2e8f0}
+tbody td{padding:8px 12px;border-bottom:1px solid #f1f5f9;white-space:nowrap}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:#f8fafc}
+.tbl-note{font-size:12px;color:#94a3b8;padding:8px 12px;background:#f8fafc;border-top:1px solid #e2e8f0;border-radius:0 0 8px 8px}
+
+/* ── FILTERS ─────────────────────────────────────────────────────────────── */
+.filters{background:#fff;border-radius:12px;padding:16px 20px;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:16px;display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end}
+.filter-group{display:flex;flex-direction:column;gap:4px;min-width:160px}
+.filter-group label{font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.4px}
+.filter-group select,.filter-group input[type=text]{border:1px solid #e2e8f0;border-radius:6px;padding:7px 10px;font-size:13px;color:#1e293b;background:#fff;outline:none;cursor:pointer}
+.filter-group select:focus,.filter-group input:focus{border-color:#2563eb}
+.filter-btn{background:#2563eb;color:#fff;border:none;padding:8px 18px;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.filter-btn:hover{background:#1d4ed8}
+.export-btn{background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;padding:8px 16px;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer}
+.export-btn:hover{background:#dcfce7}
+
+/* ── TABS ────────────────────────────────────────────────────────────────── */
+.tabs{display:flex;gap:2px;margin-bottom:20px;border-bottom:2px solid #e2e8f0}
+.tab-btn{padding:10px 18px;background:none;border:none;cursor:pointer;font-size:14px;color:#64748b;border-bottom:2px solid transparent;margin-bottom:-2px;transition:all .15s}
+.tab-btn:hover{color:#1e293b}
+.tab-btn.active{color:#2563eb;border-bottom-color:#2563eb;font-weight:600}
+.tab-content{display:none}
+.tab-content.active{display:block}
+
+/* ── SEARCH ──────────────────────────────────────────────────────────────── */
+.search-bar{display:flex;gap:10px;margin-bottom:20px}
+.search-bar input{flex:1;border:1px solid #e2e8f0;border-radius:8px;padding:10px 16px;font-size:14px;outline:none}
+.search-bar input:focus{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.1)}
+.search-bar button{background:#2563eb;color:#fff;border:none;padding:10px 20px;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer}
+.search-bar button:hover{background:#1d4ed8}
+
+.badge{display:inline-block;padding:3px 8px;border-radius:100px;font-size:11px;font-weight:700}
+.badge-success{background:#dcfce7;color:#166534}
+.badge-warning{background:#fef9c3;color:#713f12}
+.badge-error{background:#fee2e2;color:#991b1b}
+.badge-info{background:#dbeafe;color:#1e40af}
+
+.empty{color:#94a3b8;font-size:14px;text-align:center;padding:32px}
+</style>
+</head>
+<body>
+
+<!-- ── UPLOAD SCREEN ───────────────────────────────────────────────────────── -->
+<div id="upload-screen">
+  <div class="upload-box" id="drop-zone">
+    <div style="font-size:64px;margin-bottom:16px">🏨</div>
+    <h1>Inventario Hotel</h1>
+    <p class="sub">Análisis de movimientos · Abril 2026<br>Sube el archivo Excel para comenzar</p>
+    <button class="upload-btn" onclick="document.getElementById('file-input').click()">
+      📂 Seleccionar Excel
+    </button>
+    <input type="file" id="file-input" accept=".xlsx,.xls">
+    <p id="upload-status"></p>
+  </div>
+</div>
+
+<!-- ── APP ────────────────────────────────────────────────────────────────── -->
+<div id="app">
+  <aside id="sidebar">
+    <div class="sb-header">
+      <div class="sb-title">🏨 Inventario Hotel</div>
+      <div class="sb-sub">Abril 2026</div>
+    </div>
+    <div class="sb-stats" id="sb-stats"></div>
+    <div class="sb-section">Módulos</div>
+    <button class="nav-btn active" data-page="page-dashboard">📊 Dashboard General</button>
+    <button class="nav-btn" data-page="page-departamento">🏬 Por Departamento</button>
+    <button class="nav-btn" data-page="page-compras">🛒 Compras</button>
+    <button class="nav-btn" data-page="page-ventas">💳 Ventas y Traspasos</button>
+    <button class="nav-btn" data-page="page-ajustes">🔧 Ajustes e Inventario</button>
+    <button class="nav-btn" data-page="page-buscador">🔍 Buscador de Producto</button>
+    <div class="sb-footer">Herramienta interna · 2026</div>
+  </aside>
+  <main id="content">
+    <div id="page-dashboard" class="page active"></div>
+    <div id="page-departamento" class="page"></div>
+    <div id="page-compras" class="page"></div>
+    <div id="page-ventas" class="page"></div>
+    <div id="page-ajustes" class="page"></div>
+    <div id="page-buscador" class="page"></div>
+  </main>
+</div>
+
+<script>
+'use strict';
+
+// ── MAPEOS ─────────────────────────────────────────────────────────────────
+
+const DEPT_NAMES = {
+  D200:'Desayunos', D201:'RTE Terraza', D202:'(sin asignar)', D203:'Os-Kuro',
+  D204:'(sin asignar)', D205:'BAR Terraza', D206:'Room Service',
+  D990:'Saco (Almacén Gral)', D100:'General / Admin', D101:'General / Admin 2',
+};
+
+const STOCK_TO_DEPT = {
+  S000:'D990',S102:'D102',S110:'D100',S111:'D990',S112:'D400',S113:'D100',
+  S114:'D100',S115:'D101',S200:'D200',S201:'D201',S202:'D202',S203:'D203',
+  S204:'D204',S205:'D205',S206:'D206',S207:'D990',S290:'D201',S291:'D990',
+  S292:'D990',S300:'D300',S410:'D400',S420:'D400',S500:'D500',S921:'D100',
+  S930:'D990',S931:'D400',S932:'D300',S940:'D990',S999:'D990',
+};
+
+const TIPO_COLORS = {
+  'Venta':'#EF4444','Transferencia':'#F59E0B','Compra':'#10B981',
+  'Ajuste negativo':'#6366F1','Ajuste positivo':'#8B5CF6',
+  'Consumo ensamblado':'#EC4899','Salida de ensamblado':'#F97316',
+};
+
+const INTER_SOCIETY = 'DERBY HOTELS COLLECTION, S.L.';
+const IMP = 'Importe coste (Real)';
+
+const PLOT_CFG = {responsive:true, displayModeBar:false};
+const PLOT_LAY = {
+  paper_bgcolor:'transparent', plot_bgcolor:'transparent',
+  font:{family:'Segoe UI,system-ui,sans-serif', size:12, color:'#374151'},
+  margin:{t:40,b:60,l:160,r:20}, height:340,
+};
+
+// ── HELPERS ────────────────────────────────────────────────────────────────
+
+function fmt(v) {
+  const n = parseFloat(v) || 0;
+  return new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR',minimumFractionDigits:2}).format(n);
+}
+function fmtDate(d) {
+  if (!d) return '';
+  const dd = d instanceof Date ? d : new Date(d);
+  if (isNaN(dd)) return '';
+  return dd.toLocaleDateString('es-ES');
+}
+function fmtNum(v) {
+  return new Intl.NumberFormat('es-ES',{maximumFractionDigits:2}).format(v||0);
+}
+
+function deptLabel(code) {
+  const name = DEPT_NAMES[code] || code || '—';
+  return `${code} – ${name}`;
+}
+
+function classifyDoc(doc) {
+  const d = String(doc||'').trim();
+  if (d === 'CIERRE2026-4') return 'CIERRE';
+  if (d.startsWith('LC')) return 'LC';
+  if (d.startsWith('LD')) return 'LD';
+  if (d.startsWith('TP')) return 'TP';
+  if (d.startsWith('CI')) return 'CI';
+  if (d && /^\d/.test(d)) return 'TPV';
+  return 'OTRO';
+}
+
+function parseDate(val) {
+  if (!val && val !== 0) return null;
+  if (val instanceof Date) return isNaN(val) ? null : val;
+  if (typeof val === 'number') {
+    // Excel serial → JS date (Excel epoch = 1899-12-30)
+    return new Date(Date.UTC(1899,11,30) + Math.round(val) * 86400000);
+  }
+  const s = String(val).trim();
+  if (!s) return null;
+  // Try DD/MM/YYYY
+  const dm = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dm) return new Date(Date.UTC(+dm[3],+dm[2]-1,+dm[1]));
+  const d = new Date(s);
+  return isNaN(d) ? null : d;
+}
+
+function parseNum(val) {
+  if (typeof val === 'number') return val;
+  return parseFloat(String(val||0).replace(',','.')) || 0;
+}
+
+function str(val) { return String(val||'').trim(); }
+
+// ── AGGREGATE HELPERS ──────────────────────────────────────────────────────
+
+function groupSum(data, key, valField) {
+  const m = {};
+  data.forEach(r => {
+    const k = r[key] || '—';
+    m[k] = (m[k]||0) + (r[valField]||0);
+  });
+  return Object.entries(m).map(([k,v]) => ({label:k, sum:v}))
+    .sort((a,b) => b.sum - a.sum);
+}
+
+function groupSumTwo(data, k1, k2, valField) {
+  const m = {};
+  data.forEach(r => {
+    const key = `${r[k1]}|||${r[k2]}`;
+    if (!m[key]) m[key] = {[k1]:r[k1],[k2]:r[k2],sum:0};
+    m[key].sum += (r[valField]||0);
+  });
+  return Object.values(m);
+}
+
+function sumField(data, field) { return data.reduce((a,r)=>a+(r[field]||0),0); }
+function topN(arr, n, field='sum', useAbs=false) {
+  return [...arr].sort((a,b) => useAbs
+    ? Math.abs(b[field])-Math.abs(a[field])
+    : b[field]-a[field]
+  ).slice(0,n);
+}
+function uniqueVals(data, key) {
+  return [...new Set(data.map(r=>r[key]).filter(v=>v&&v!=='nan'))].sort();
+}
+
+// ── TABLE BUILDER ──────────────────────────────────────────────────────────
+
+function makeTable(data, cols, limit=500) {
+  if (!data || !data.length) return '<p class="empty">Sin datos</p>';
+  const rows = data.slice(0, limit);
+  let h = '<div class="tbl-wrap"><table><thead><tr>';
+  cols.forEach(c => { h += `<th>${c.label}</th>`; });
+  h += '</tr></thead><tbody>';
+  rows.forEach(r => {
+    h += '<tr>';
+    cols.forEach(c => {
+      const raw = r[c.key] ?? '';
+      const val = c.fmt ? c.fmt(raw, r) : raw;
+      h += `<td>${val}</td>`;
+    });
+    h += '</tr>';
+  });
+  h += '</tbody></table>';
+  if (data.length > limit) h += `<p class="tbl-note">Mostrando ${limit} de ${data.length.toLocaleString('es-ES')} registros</p>`;
+  h += '</div>';
+  return h;
+}
+
+// ── KPI BUILDER ────────────────────────────────────────────────────────────
+
+function makeKPI(label, value, color='#3b82f6') {
+  return `<div class="kpi" style="--c:${color}"><div class="kpi-label">${label}</div><div class="kpi-value">${value}</div></div>`;
+}
+
+// ── DATA PROCESSING ────────────────────────────────────────────────────────
+
+let DF = [];
+
+function processData(rawRows) {
+  return rawRows.map(r => {
+    const stockCode = str(r['Código Stocks']);
+    const deptCode  = STOCK_TO_DEPT[stockCode] || str(r['Código Departamento']) || stockCode;
+    const fecha     = parseDate(r['Fecha registro']);
+    const tipoMov   = str(r['Tipo movimiento']);
+    const doc       = str(r['Nº documento']);
+    const smrDesc   = str(r['SMR Descripción del artículo']);
+    const desc      = str(r['Descripción']);
+
+    return {
+      ...r,
+      '_fecha':    fecha,
+      '_fechaStr': fmtDate(fecha),
+      '_fechaDia': fecha ? fecha.toISOString().slice(0,10) : null,
+      'Tipo_Mov':  tipoMov,
+      'Doc_Type':  classifyDoc(doc),
+      'Dept_Code': deptCode,
+      'Dept_Label':deptLabel(deptCode),
+      'Producto':  (smrDesc && smrDesc!=='nan') ? smrDesc : desc,
+      'Nº documento': doc,
+      'Nombre SMR': str(r['Nombre SMR']),
+      'Nº producto': str(r['Nº producto']),
+      [IMP]: parseNum(r[IMP]),
+      'Cantidad': parseNum(r['Cantidad']),
+    };
+  });
+}
+
+// ── PLOTLY SHORTCUTS ───────────────────────────────────────────────────────
+
+function plotBar(id, labels, values, title, colors=null, horiz=false) {
+  const trace = {
+    type:'bar', name:'',
+    x: horiz ? values : labels,
+    y: horiz ? labels : values,
+    orientation: horiz ? 'h' : 'v',
+    marker:{color: colors || '#3b82f6'},
+  };
+  const lay = {...PLOT_LAY, title:{text:title,font:{size:14,color:'#1e293b'}},
+    margin:{...PLOT_LAY.margin, l: horiz ? 200 : 60},
+    yaxis: horiz ? {autorange:'reversed'} : {},
+    xaxis: horiz ? {title:'€'} : {tickangle:-30},
+    coloraxis:{showscale:false},
+  };
+  Plotly.react(id,[trace],lay,PLOT_CFG);
+}
+
+function plotLine(id, data, title) {
+  // data: [{x:[], y:[], name:'', color:''}]
+  const traces = data.map(d => ({
+    type:'scatter', mode:'lines', name:d.name,
+    x:d.x, y:d.y,
+    line:{color:d.color||'#3b82f6', width:2},
+  }));
+  const lay = {...PLOT_LAY, title:{text:title,font:{size:14,color:'#1e293b'}},
+    margin:{t:40,b:60,l:80,r:20},
+    legend:{orientation:'h', y:-0.25},
+  };
+  Plotly.react(id,traces,lay,PLOT_CFG);
+}
+
+function plotPie(id, labels, values, title, colors=null) {
+  const trace = {
+    type:'pie', labels, values,
+    marker:{colors: colors || labels.map(l=>TIPO_COLORS[l]||'#94a3b8')},
+    textposition:'inside', textinfo:'percent+label',
+    hole:0.35,
+  };
+  const lay = {...PLOT_LAY, title:{text:title,font:{size:14,color:'#1e293b'}},
+    margin:{t:40,b:20,l:20,r:20}, showlegend:false,
+  };
+  Plotly.react(id,[trace],lay,PLOT_CFG);
+}
+
+function plotSankey(id, nodes, sources, targets, values, title) {
+  const trace = {
+    type:'sankey', arrangement:'snap',
+    node:{pad:15,thickness:20,line:{color:'#e2e8f0',width:0.5},label:nodes},
+    link:{source:sources, target:targets, value:values,
+      color:sources.map(()=>'rgba(59,130,246,0.25)')},
+  };
+  const lay = {...PLOT_LAY, title:{text:title,font:{size:14,color:'#1e293b'}},
+    margin:{t:40,b:20,l:20,r:20}, height:420,
+  };
+  Plotly.react(id,[trace],lay,PLOT_CFG);
+}
+
+// ── PAGE: DASHBOARD ────────────────────────────────────────────────────────
+
+function renderDashboard() {
+  const el = document.getElementById('page-dashboard');
+
+  const compras  = sumField(DF.filter(r=>r.Doc_Type==='LC'), IMP);
+  const devoluc  = sumField(DF.filter(r=>r.Doc_Type==='LD'), IMP);
+  const ventas   = sumField(DF.filter(r=>r.Tipo_Mov==='Venta'), IMP);
+  const ajPos    = sumField(DF.filter(r=>r.Tipo_Mov==='Ajuste positivo'), IMP);
+  const ajNeg    = sumField(DF.filter(r=>r.Tipo_Mov==='Ajuste negativo'), IMP);
+  const balance  = sumField(DF, IMP);
+
+  el.innerHTML = `
+    <h1>📊 Dashboard General – Abril 2026</h1>
+    <div class="kpi-row k5">
+      ${makeKPI('Compras (LC)', fmt(compras), '#10B981')}
+      ${makeKPI('Devoluciones (LD)', fmt(devoluc), '#EF4444')}
+      ${makeKPI('Ventas', fmt(ventas), '#EF4444')}
+      ${makeKPI('Ajustes netos', fmt(ajPos+ajNeg), '#8B5CF6')}
+      ${makeKPI('Balance coste real', fmt(balance), '#3b82f6')}
+    </div>
+    <div class="two-col">
+      <div class="card"><div id="ch-tipo"></div></div>
+      <div class="card"><div id="ch-dept"></div></div>
+    </div>
+    <div class="card"><div id="ch-temporal"></div></div>
+  `;
+
+  // Importe por tipo de movimiento
+  const byTipo = groupSum(DF,'Tipo_Mov',IMP).filter(d=>Math.abs(d.sum)>0);
+  plotBar('ch-tipo',
+    byTipo.map(d=>d.label), byTipo.map(d=>d.sum),
+    'Importe por tipo de movimiento',
+    byTipo.map(d=>TIPO_COLORS[d.label]||'#94a3b8')
+  );
+
+  // Importe por departamento
+  const byDept = topN(groupSum(DF,'Dept_Label',IMP),15);
+  plotBar('ch-dept', byDept.map(d=>d.label), byDept.map(d=>d.sum),
+    'Importe por departamento (top 15)', null, true);
+
+  // Evolución temporal
+  const temporal = {};
+  DF.forEach(r => {
+    if (!r._fechaDia) return;
+    const k = r._fechaDia;
+    const t = r.Tipo_Mov;
+    if (!temporal[t]) temporal[t] = {};
+    temporal[t][k] = (temporal[t][k]||0) + r[IMP];
+  });
+  const lineData = Object.entries(temporal).map(([name, days]) => {
+    const sorted = Object.entries(days).sort();
+    return {name, x:sorted.map(d=>d[0]), y:sorted.map(d=>d[1]), color:TIPO_COLORS[name]||'#94a3b8'};
+  });
+  plotLine('ch-temporal', lineData, 'Evolución diaria del coste real por tipo de movimiento');
+}
+
+// ── PAGE: DEPARTAMENTO ────────────────────────────────────────────────────
+
+function renderDepartamento() {
+  const el = document.getElementById('page-departamento');
+  const depts = uniqueVals(DF,'Dept_Label');
+  const opts  = depts.map(d=>`<option value="${d}">${d}</option>`).join('');
+
+  el.innerHTML = `
+    <h1>🏬 Por Departamento</h1>
+    <div class="filters">
+      <div class="filter-group">
+        <label>Departamento</label>
+        <select id="dept-sel">${opts}</select>
+      </div>
+    </div>
+    <div id="dept-kpis" class="kpi-row k4"></div>
+    <div class="two-col">
+      <div class="card" style="grid-column:1/-1">
+        <h3>Top 20 productos por importe absoluto</h3>
+        <div id="ch-dept-prod"></div>
+      </div>
+    </div>
+    <div class="two-col">
+      <div class="card"><div id="ch-dept-pie"></div></div>
+      <div class="card" id="dept-table-card">
+        <h3>Detalle por tipo</h3>
+        <div id="dept-tipo-tbl"></div>
+      </div>
+    </div>
+  `;
+
+  function refresh() {
+    const sel  = document.getElementById('dept-sel').value;
+    const sub  = DF.filter(r=>r.Dept_Label===sel);
+    const compras = sumField(sub.filter(r=>r.Doc_Type==='LC'),IMP);
+    const ventas  = sumField(sub.filter(r=>r.Tipo_Mov==='Venta'),IMP);
+    const te      = sumField(sub.filter(r=>r.Tipo_Mov==='Transferencia'&&r[IMP]>0),IMP);
+    const ts      = sumField(sub.filter(r=>r.Tipo_Mov==='Transferencia'&&r[IMP]<0),IMP);
+    const ajustes = sumField(sub.filter(r=>r.Tipo_Mov.startsWith('Ajuste')),IMP);
+    const balance = sumField(sub,IMP);
+
+    document.getElementById('dept-kpis').innerHTML =
+      makeKPI('Compras',fmt(compras),'#10B981') +
+      makeKPI('Ventas',fmt(ventas),'#EF4444') +
+      makeKPI('Trans. entrada/salida',`${fmt(te)} / ${fmt(ts)}`,'#F59E0B') +
+      makeKPI('Balance neto',fmt(balance),'#3b82f6');
+
+    const byProd = topN(groupSum(sub,'Producto',IMP),20,'sum',true);
+    plotBar('ch-dept-prod',
+      byProd.map(d=>d.label), byProd.map(d=>d.sum),
+      'Top 20 productos', null, true);
+
+    const byTipo = groupSum(sub,'Tipo_Mov',IMP).filter(d=>Math.abs(d.sum)>0);
+    plotPie('ch-dept-pie', byTipo.map(d=>d.label), byTipo.map(d=>Math.abs(d.sum)),
+      'Distribución por tipo');
+
+    document.getElementById('dept-tipo-tbl').innerHTML = makeTable(
+      byTipo.map(d=>({tipo:d.label,importe:fmt(d.sum)})),
+      [{label:'Tipo',key:'tipo'},{label:'Importe',key:'importe'}]
+    );
+  }
+
+  document.getElementById('dept-sel').addEventListener('change', refresh);
+  refresh();
+}
+
+// ── PAGE: COMPRAS ─────────────────────────────────────────────────────────
+
+let comprasFiltered = [];
+
+function renderCompras() {
+  const el    = document.getElementById('page-compras');
+  const base  = DF.filter(r=>r.Doc_Type==='LC'||r.Doc_Type==='LD');
+  const depts = ['Todos',...uniqueVals(base,'Dept_Label')];
+  const provs = ['Todos',...uniqueVals(base,'Nombre SMR')];
+
+  el.innerHTML = `
+    <h1>🛒 Compras y Devoluciones</h1>
+    <div class="filters">
+      <div class="filter-group">
+        <label>Departamento</label>
+        <select id="c-dept">${depts.map(d=>`<option>${d}</option>`).join('')}</select>
+      </div>
+      <div class="filter-group">
+        <label>Proveedor (SMR)</label>
+        <select id="c-prov">${provs.map(p=>`<option>${p}</option>`).join('')}</select>
+      </div>
+      <button class="export-btn" onclick="exportCompras()">⬇ Exportar CSV</button>
+    </div>
+    <div class="two-col">
+      <div class="card"><div id="ch-prov"></div></div>
+      <div class="card"><div id="ch-cprod"></div></div>
+    </div>
+    <div class="card">
+      <h3>Resumen por proveedor</h3>
+      <div id="compras-prov-tbl"></div>
+    </div>
+    <div class="card">
+      <h3>Detalle (top 500)</h3>
+      <div id="compras-det-tbl"></div>
+    </div>
+  `;
+
+  function applyFilters() {
+    let f = base;
+    const dept = document.getElementById('c-dept').value;
+    const prov = document.getElementById('c-prov').value;
+    if (dept!=='Todos') f = f.filter(r=>r.Dept_Label===dept);
+    if (prov!=='Todos') f = f.filter(r=>r['Nombre SMR']===prov);
+    comprasFiltered = f;
+
+    const topProv = topN(groupSum(f,'Nombre SMR',IMP).filter(d=>d.label!=='nan'),15);
+    plotBar('ch-prov',topProv.map(d=>d.label),topProv.map(d=>d.sum),'Top 15 proveedores',null,true);
+
+    const topProd = topN(groupSum(f,'Producto',IMP),15);
+    plotBar('ch-cprod',topProd.map(d=>d.label),topProd.map(d=>d.sum),'Top 15 productos comprados',null,true);
+
+    // Resumen por proveedor: LC y LD columnas
+    const provMap = {};
+    f.forEach(r => {
+      const p = r['Nombre SMR']||'—';
+      if (!provMap[p]) provMap[p] = {Proveedor:p,LC:0,LD:0};
+      if (r.Doc_Type==='LC') provMap[p].LC += r[IMP];
+      if (r.Doc_Type==='LD') provMap[p].LD += r[IMP];
+    });
+    const provRows = Object.values(provMap).sort((a,b)=>(b.LC+b.LD)-(a.LC+a.LD));
+    document.getElementById('compras-prov-tbl').innerHTML = makeTable(provRows,[
+      {label:'Proveedor',key:'Proveedor'},
+      {label:'Compras (LC)',key:'LC',fmt:fmt},
+      {label:'Devoluciones (LD)',key:'LD',fmt:fmt},
+    ]);
+
+    document.getElementById('compras-det-tbl').innerHTML = makeTable(
+      [...f].sort((a,b)=>(b._fecha||0)-(a._fecha||0)),
+      [
+        {label:'Fecha',key:'_fechaStr'},
+        {label:'Tipo Doc',key:'Doc_Type'},
+        {label:'Nº Documento',key:'Nº documento'},
+        {label:'Proveedor',key:'Nombre SMR'},
+        {label:'Producto',key:'Producto'},
+        {label:'Cantidad',key:'Cantidad',fmt:fmtNum},
+        {label:'Importe',key:IMP,fmt:fmt},
+        {label:'Departamento',key:'Dept_Label'},
+      ]
+    );
+  }
+
+  document.getElementById('c-dept').addEventListener('change',applyFilters);
+  document.getElementById('c-prov').addEventListener('change',applyFilters);
+  applyFilters();
+}
+
+function exportCompras() { downloadCSV(comprasFiltered,'compras_abril2026.csv'); }
+
+// ── PAGE: VENTAS ──────────────────────────────────────────────────────────
+
+const VENTAS_TAB_RENDERERS = {
+  'tab-tpv': renderTPV, 'tab-isoc': renderInterSoc, 'tab-tp': renderTraspasos,
+};
+const AJUSTES_TAB_RENDERERS = {
+  'tab-cierre': renderCierre, 'tab-ci': renderCI,
+};
+
+function switchTab(tabId, btn, renderers) {
+  const page = btn.closest('.page');
+  page.querySelectorAll('.tab-content').forEach(t=>t.classList.remove('active'));
+  page.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById(tabId).classList.add('active');
+  btn.classList.add('active');
+  if (renderers && renderers[tabId]) renderers[tabId]();
+}
+
+function renderVentas() {
+  const el = document.getElementById('page-ventas');
+  el.innerHTML = `
+    <h1>💳 Ventas y Traspasos</h1>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('tab-tpv',this,VENTAS_TAB_RENDERERS)">🧾 Ventas TPV</button>
+      <button class="tab-btn" onclick="switchTab('tab-isoc',this,VENTAS_TAB_RENDERERS)">🏢 Inter-sociedad</button>
+      <button class="tab-btn" onclick="switchTab('tab-tp',this,VENTAS_TAB_RENDERERS)">🔄 Traspasos TP</button>
+    </div>
+    <div id="tab-tpv" class="tab-content active"></div>
+    <div id="tab-isoc" class="tab-content"></div>
+    <div id="tab-tp" class="tab-content"></div>
+  `;
+  renderTPV();
+}
+
+function renderTPV() {
+  const tpv = DF.filter(r=>r.Doc_Type==='TPV'&&r.Tipo_Mov==='Venta');
+  const byTicket = {};
+  tpv.forEach(r=>{ const d=r['Nº documento']; byTicket[d]=(byTicket[d]||0)+r[IMP]; });
+  const tickets = Object.entries(byTicket).sort((a,b)=>b[1]-a[1]);
+  const totalTPV  = tickets.reduce((a,[,v])=>a+v,0);
+  const nTickets  = tickets.length;
+  const avg       = nTickets ? totalTPV/nTickets : 0;
+  const top20     = tickets.slice(0,20).map(([t,v])=>({'Ticket':t,'Importe':fmt(v)}));
+
+  const byDept = groupSum(tpv,'Dept_Label',IMP).filter(d=>d.sum>0);
+
+  document.getElementById('tab-tpv').innerHTML = `
+    <div class="kpi-row k3">
+      ${makeKPI('Total ventas TPV',fmt(totalTPV),'#EF4444')}
+      ${makeKPI('Nº de tickets',nTickets.toLocaleString('es-ES'),'#F59E0B')}
+      ${makeKPI('Ticket medio',fmt(avg),'#8B5CF6')}
+    </div>
+    <div class="two-col">
+      <div class="card">
+        <h3>Top 20 tickets por importe</h3>
+        ${makeTable(top20,[{label:'Nº Ticket',key:'Ticket'},{label:'Importe',key:'Importe'}])}
+      </div>
+      <div class="card"><div id="ch-tpv-dept"></div></div>
+    </div>
+  `;
+  plotPie('ch-tpv-dept', byDept.map(d=>d.label), byDept.map(d=>d.sum), 'Ventas TPV por departamento');
+}
+
+function renderInterSoc() {
+  const isoc = DF.filter(r=>r['Nombre SMR']===INTER_SOCIETY&&r.Tipo_Mov==='Venta');
+  const total = sumField(isoc,IMP);
+  const nDocs  = new Set(isoc.map(r=>r['Nº documento'])).size;
+  const byProd = topN(groupSum(isoc,'Producto',IMP),20);
+
+  document.getElementById('tab-isoc').innerHTML = `
+    <div class="kpi-row k2">
+      ${makeKPI('Total inter-sociedad',fmt(total),'#EF4444')}
+      ${makeKPI('Nº documentos',nDocs,'#3b82f6')}
+    </div>
+    <div class="card"><div id="ch-isoc-prod"></div></div>
+  `;
+  plotBar('ch-isoc-prod', byProd.map(d=>d.label), byProd.map(d=>d.sum),
+    `Top 20 productos → ${INTER_SOCIETY}`, null, true);
+}
+
+function renderTraspasos() {
+  const tp = DF.filter(r=>r.Tipo_Mov==='Transferencia');
+  const total = sumField(tp,IMP);
+  const nDocs  = new Set(tp.map(r=>r['Nº documento'])).size;
+
+  // Build flow: group by doc+dept → split origins (neg) and dests (pos)
+  const tpByDoc = {};
+  tp.forEach(r => {
+    const doc  = r['Nº documento'];
+    const dept = r.Dept_Label;
+    if (!tpByDoc[doc]) tpByDoc[doc] = {};
+    tpByDoc[doc][dept] = (tpByDoc[doc][dept]||0) + r[IMP];
+  });
+
+  const flowMap = {};
+  Object.values(tpByDoc).forEach(depts => {
+    const origs = Object.entries(depts).filter(([,v])=>v<0).map(([d])=>d);
+    const dests = Object.entries(depts).filter(([,v])=>v>0);
+    origs.forEach(o => {
+      dests.forEach(([d,v]) => {
+        const k = `${o}|||${d}`;
+        flowMap[k] = (flowMap[k]||0) + v;
+      });
+    });
+  });
+
+  const flowEntries = Object.entries(flowMap).sort((a,b)=>b[1]-a[1]);
+  const nodeSet = new Set();
+  flowEntries.forEach(([k])=>{ const [o,d]=k.split('|||'); nodeSet.add(o); nodeSet.add(d); });
+  const nodes = [...nodeSet].sort();
+  const ni = {};
+  nodes.forEach((n,i)=>ni[n]=i);
+
+  const sources=[], targets=[], values=[], flowRows=[];
+  flowEntries.forEach(([k,v])=>{
+    const [o,d]=k.split('|||');
+    sources.push(ni[o]); targets.push(ni[d]); values.push(v);
+    flowRows.push({Origen:o,Destino:d,Importe:fmt(v)});
+  });
+
+  // Balance per dept
+  const balDept = groupSum(tp,'Dept_Label',IMP);
+
+  document.getElementById('tab-tp').innerHTML = `
+    <div class="kpi-row k2">
+      ${makeKPI('Importe total traspasos',fmt(total),'#F59E0B')}
+      ${makeKPI('Nº documentos TP',nDocs,'#3b82f6')}
+    </div>
+    <div class="card"><div id="ch-sankey"></div></div>
+    <div class="two-col">
+      <div class="card">
+        <h3>Tabla de flujos</h3>
+        ${makeTable(flowRows,[{label:'Origen',key:'Origen'},{label:'Destino',key:'Destino'},{label:'Importe',key:'Importe'}])}
+      </div>
+      <div class="card"><div id="ch-tp-balance"></div></div>
+    </div>
+  `;
+
+  if (nodes.length) {
+    plotSankey('ch-sankey', nodes, sources, targets, values, 'Flujo de traspasos entre departamentos');
+  } else {
+    document.getElementById('ch-sankey').innerHTML = '<p class="empty">Sin traspasos en el período</p>';
+  }
+
+  const balLabels = balDept.map(d=>d.label);
+  const balVals   = balDept.map(d=>d.sum);
+  const balColors = balVals.map(v=>v>0?'#10B981':'#EF4444');
+  plotBar('ch-tp-balance', balLabels, balVals, 'Balance traspasos por departamento', balColors);
+}
+
+// ── PAGE: AJUSTES ─────────────────────────────────────────────────────────
+
+function renderAjustes() {
+  const el = document.getElementById('page-ajustes');
+  el.innerHTML = `
+    <h1>🔧 Ajustes e Inventario</h1>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('tab-cierre',this,AJUSTES_TAB_RENDERERS)">📅 Cierre CIERRE2026-4</button>
+      <button class="tab-btn" onclick="switchTab('tab-ci',this,AJUSTES_TAB_RENDERERS)">🔄 Ajustes CI y otros</button>
+    </div>
+    <div id="tab-cierre" class="tab-content active"></div>
+    <div id="tab-ci" class="tab-content"></div>
+  `;
+  renderCierre();
+}
+
+function renderCierre() {
+  const cierre = DF.filter(r=>r.Doc_Type==='CIERRE');
+  const total  = sumField(cierre,IMP);
+  const nProds = new Set(cierre.map(r=>r.Producto)).size;
+  const nMovs  = cierre.length;
+  const top20  = topN(groupSum(cierre,'Producto',IMP),20,'sum',true);
+  const byDept = groupSum(cierre,'Dept_Label',IMP);
+
+  document.getElementById('tab-cierre').innerHTML = `
+    <div class="kpi-row k3">
+      ${makeKPI('Importe regularizado',fmt(total),'#6366F1')}
+      ${makeKPI('Productos afectados',nProds.toLocaleString('es-ES'),'#8B5CF6')}
+      ${makeKPI('Nº movimientos',nMovs.toLocaleString('es-ES'),'#3b82f6')}
+    </div>
+    <div class="card"><div id="ch-cierre-prod"></div></div>
+    <div class="card">
+      <h3>Importe regularizado por departamento</h3>
+      ${makeTable(byDept.map(d=>({Dept:d.label,Importe:fmt(d.sum)})),[
+        {label:'Departamento',key:'Dept'},{label:'Importe regularizado',key:'Importe'}
+      ])}
+    </div>
+  `;
+  plotBar('ch-cierre-prod', top20.map(d=>d.label), top20.map(d=>d.sum),
+    'Top 20 productos en el cierre', top20.map(d=>d.sum>=0?'#10B981':'#EF4444'), true);
+}
+
+function renderCI() {
+  const aj = DF.filter(r=>r.Tipo_Mov.startsWith('Ajuste')&&r.Doc_Type!=='CIERRE');
+  const pos = sumField(aj.filter(r=>r.Tipo_Mov==='Ajuste positivo'),IMP);
+  const neg = sumField(aj.filter(r=>r.Tipo_Mov==='Ajuste negativo'),IMP);
+
+  const byDeptTipo = {};
+  aj.forEach(r=>{
+    const k=r.Dept_Label;
+    if(!byDeptTipo[k]) byDeptTipo[k]={Dept:k,'Ajuste positivo':0,'Ajuste negativo':0};
+    byDeptTipo[k][r.Tipo_Mov]=(byDeptTipo[k][r.Tipo_Mov]||0)+r[IMP];
+  });
+  const pivotRows=Object.values(byDeptTipo).map(r=>({
+    Dept:r.Dept, Positivo:fmt(r['Ajuste positivo']), Negativo:fmt(r['Ajuste negativo'])
+  }));
+
+  document.getElementById('tab-ci').innerHTML = `
+    <div class="kpi-row k2">
+      ${makeKPI('Ajustes positivos',fmt(pos),'#10B981')}
+      ${makeKPI('Ajustes negativos',fmt(neg),'#EF4444')}
+    </div>
+    <div class="card"><div id="ch-ci-dept"></div></div>
+    <div class="card">
+      <h3>Desglose por departamento</h3>
+      ${makeTable(pivotRows,[
+        {label:'Departamento',key:'Dept'},
+        {label:'Ajuste positivo',key:'Positivo'},
+        {label:'Ajuste negativo',key:'Negativo'},
+      ])}
+    </div>
+    <div class="card">
+      <h3>Detalle de ajustes (top 500)</h3>
+      ${makeTable([...aj].sort((a,b)=>(b._fecha||0)-(a._fecha||0)),[
+        {label:'Fecha',key:'_fechaStr'},
+        {label:'Doc',key:'Nº documento'},
+        {label:'Tipo',key:'Tipo_Mov'},
+        {label:'Producto',key:'Producto'},
+        {label:'Cantidad',key:'Cantidad',fmt:fmtNum},
+        {label:'Importe',key:IMP,fmt:fmt},
+        {label:'Departamento',key:'Dept_Label'},
+      ])}
+    </div>
+  `;
+
+  // Grouped bar: pos vs neg per dept
+  const depts  = [...new Set(aj.map(r=>r.Dept_Label))].sort();
+  const trPos  = {type:'bar',name:'Ajuste positivo',
+    x:depts, y:depts.map(d=>byDeptTipo[d]?.['Ajuste positivo']||0),
+    marker:{color:'#10B981'}};
+  const trNeg  = {type:'bar',name:'Ajuste negativo',
+    x:depts, y:depts.map(d=>byDeptTipo[d]?.['Ajuste negativo']||0),
+    marker:{color:'#EF4444'}};
+  Plotly.react('ch-ci-dept',[trPos,trNeg],{
+    ...PLOT_LAY, barmode:'group', margin:{t:40,b:80,l:60,r:20},
+    title:{text:'Ajustes positivos vs negativos por departamento',font:{size:14}},
+    xaxis:{tickangle:-30},
+  },PLOT_CFG);
+}
+
+// ── PAGE: BUSCADOR ────────────────────────────────────────────────────────
+
+function renderBuscador() {
+  const el = document.getElementById('page-buscador');
+  el.innerHTML = `
+    <h1>🔍 Buscador de Producto</h1>
+    <div class="search-bar">
+      <input id="search-input" type="text" placeholder="Busca por nombre o código de artículo (Ej: AGUA, cerveza, 010001…)">
+      <button onclick="doSearch()">Buscar</button>
+    </div>
+    <div id="search-results"></div>
+  `;
+  document.getElementById('search-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') doSearch();
+  });
+}
+
+function doSearch() {
+  const q   = (document.getElementById('search-input').value||'').trim().toLowerCase();
+  const out = document.getElementById('search-results');
+  if (!q) { out.innerHTML = ''; return; }
+
+  const res = DF.filter(r =>
+    r.Producto.toLowerCase().includes(q) ||
+    r['Nº producto'].toLowerCase().includes(q)
+  );
+
+  if (!res.length) {
+    out.innerHTML = `<p class="empty">Sin resultados para «${q}»</p>`;
+    return;
+  }
+
+  const entradas = sumField(res.filter(r=>r[IMP]>0),IMP);
+  const salidas  = sumField(res.filter(r=>r[IMP]<0),IMP);
+  const uEnt     = res.filter(r=>r.Cantidad>0).reduce((a,r)=>a+r.Cantidad,0);
+  const uSal     = res.filter(r=>r.Cantidad<0).reduce((a,r)=>a+r.Cantidad,0);
+
+  out.innerHTML = `
+    <div style="margin-bottom:12px">
+      <span class="badge badge-success">${res.length.toLocaleString('es-ES')} movimientos encontrados</span>
+    </div>
+    <div class="kpi-row k5">
+      ${makeKPI('Coste entradas',fmt(entradas),'#10B981')}
+      ${makeKPI('Coste salidas',fmt(salidas),'#EF4444')}
+      ${makeKPI('Coste neto',fmt(entradas+salidas),'#3b82f6')}
+      ${makeKPI('Ud. entrada',fmtNum(uEnt),'#10B981')}
+      ${makeKPI('Ud. salida',fmtNum(uSal),'#EF4444')}
+    </div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <h3>Movimientos (top 500)</h3>
+        <button class="export-btn" onclick="exportSearch()">⬇ Exportar CSV</button>
+      </div>
+      ${makeTable([...res].sort((a,b)=>(b._fecha||0)-(a._fecha||0)),[
+        {label:'Fecha',key:'_fechaStr'},
+        {label:'Tipo mov.',key:'Tipo_Mov'},
+        {label:'Doc',key:'Doc_Type'},
+        {label:'Nº Documento',key:'Nº documento'},
+        {label:'Producto',key:'Producto'},
+        {label:'Cantidad',key:'Cantidad',fmt:fmtNum},
+        {label:'Importe',key:IMP,fmt:fmt},
+        {label:'Departamento',key:'Dept_Label'},
+      ])}
+    </div>
+  `;
+  window._lastSearch = res;
+}
+
+function exportSearch() {
+  if (window._lastSearch) downloadCSV(window._lastSearch, 'busqueda.csv');
+}
+
+// ── NAVIGATION ────────────────────────────────────────────────────────────
+
+const PAGE_RENDERERS = {
+  'page-dashboard':   renderDashboard,
+  'page-departamento':renderDepartamento,
+  'page-compras':     renderCompras,
+  'page-ventas':      renderVentas,
+  'page-ajustes':     renderAjustes,
+  'page-buscador':    renderBuscador,
+};
+
+function showPage(pageId) {
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById(pageId).classList.add('active');
+  document.querySelector(`[data-page="${pageId}"]`).classList.add('active');
+  if (PAGE_RENDERERS[pageId]) PAGE_RENDERERS[pageId]();
+}
+
+// ── EXPORT ────────────────────────────────────────────────────────────────
+
+function downloadCSV(data, filename) {
+  if (!data || !data.length) return;
+  const headers = Object.keys(data[0]);
+  const lines = [
+    headers.join(';'),
+    ...data.map(r => headers.map(h => `"${String(r[h]||'').replace(/"/g,'""')}"`).join(';'))
+  ];
+  const blob = new Blob(['﻿'+lines.join('\n')],{type:'text/csv;charset=utf-8'});
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href=url; a.download=filename; a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ── FILE UPLOAD ───────────────────────────────────────────────────────────
+
+function setStatus(msg, spin=false) {
+  const s = document.getElementById('upload-status');
+  s.innerHTML = (spin?'<span class="spinner"></span>':'')+msg;
+}
+
+function handleFile(file) {
+  if (!file) return;
+  setStatus('Leyendo archivo…', true);
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      setStatus('Parseando Excel…', true);
+      const wb = XLSX.read(e.target.result, {type:'array', cellDates:true});
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const raw = XLSX.utils.sheet_to_json(sheet, {cellDates:true, defval:''});
+      setStatus('Procesando datos…', true);
+      setTimeout(() => {
+        DF = processData(raw);
+
+        // Sidebar stats
+        const fechas = DF.map(r=>r._fecha).filter(Boolean).sort((a,b)=>a-b);
+        const fMin   = fechas[0];
+        const fMax   = fechas[fechas.length-1];
+        document.getElementById('sb-stats').innerHTML =
+          `<strong>${DF.length.toLocaleString('es-ES')}</strong> filas<br>` +
+          (fMin&&fMax ? `${fmtDate(fMin)} – ${fmtDate(fMax)}` : '');
+
+        // Show app
+        document.getElementById('upload-screen').style.display = 'none';
+        const app = document.getElementById('app');
+        app.style.display = 'flex';
+
+        // Wire navigation
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          btn.addEventListener('click', () => showPage(btn.dataset.page));
+        });
+
+        // Initial render
+        renderDashboard();
+      }, 50);
+    } catch(err) {
+      setStatus('Error al procesar el archivo: ' + err.message);
+      console.error(err);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ── INIT ──────────────────────────────────────────────────────────────────
+
+document.addEventListener('DOMContentLoaded', () => {
+  const fi   = document.getElementById('file-input');
+  const drop = document.getElementById('drop-zone');
+
+  fi.addEventListener('change', e => handleFile(e.target.files[0]));
+
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('dragover'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('dragover'));
+  drop.addEventListener('drop', e => {
+    e.preventDefault();
+    drop.classList.remove('dragover');
+    handleFile(e.dataTransfer.files[0]);
+  });
+});
+</script>
+</body>
+</html>
